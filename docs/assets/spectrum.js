@@ -1,32 +1,34 @@
 const decimal = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;
-const headerLabel = /^(?:[\p{L}_]|1\s*\/\s*cm)/u;
-const nonFinite = /^[+-]?(?:nan|infinity)$/i;
+const headerText = /[\p{L}_]/u;
+const numberStart = /^(?:"\s*)?[+-]?(?:\d|\.\d|(?:nan|inf(?:inity)?)\b)/i;
+const wavenumberUnit = /^1\s*\/\s*cm/i;
+const headerSeparator = /[,，\t]/;
 
 function columnsOf(line, delimiter) {
   const columns = delimiter ? line.split(delimiter) : line.trim().split(/\s+/);
   return columns.map(value => value.trim().replace(/^"([^"]*)"$/, '$1').trim());
 }
 
-function isHeader(line, columns, delimiter) {
-  if (columns.length === 2 && columns.every(value => headerLabel.test(value) && !nonFinite.test(value))) {
-    return true;
-  }
-  // Whitespace-delimited instrument headers may contain spaces within each label.
-  return !delimiter && /^(?:(?:raman|shift|wavenumber)\b|波数|拉曼|位移).*(?:intensity|signal|强度)/iu.test(line.trim());
+function isHeader(line) {
+  // Unit annotations can contain spaces, commas and numbers within a label.
+  const labels = line.replace(/\([^()]*\)|\[[^\]]*\]/g, '');
+  const columns = columnsOf(labels, headerSeparator.test(labels) ? headerSeparator : '');
+  return columns.some(value => headerText.test(value)) &&
+    columns.every(value => wavenumberUnit.test(value) || !numberStart.test(value));
 }
 
 export function parseSpectrum(text) {
   const lines = text.replace(/^\uFEFF/, '').split(/\r\n?|\n/);
+  const firstRow = lines.findIndex(line => line.trim());
   const samples = [];
   let delimiter;
 
   for (const [index, line] of lines.entries()) {
     if (!line.trim()) continue;
+    if (index === firstRow && isHeader(line)) continue;
 
-    const firstRow = delimiter === undefined;
-    if (firstRow) delimiter = line.includes(',') ? ',' : line.includes('\t') ? '\t' : '';
+    delimiter ??= line.includes(',') ? ',' : line.includes('\t') ? '\t' : '';
     const columns = columnsOf(line, delimiter);
-    if (firstRow && isHeader(line, columns, delimiter)) continue;
 
     const numbers = columns.map(Number);
     if (columns.length !== 2 || !columns.every(value => decimal.test(value)) || !numbers.every(Number.isFinite)) {

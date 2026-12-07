@@ -17,6 +17,27 @@ test('imports tab-delimited data without a header and space-delimited data with 
   }
 });
 
+test('recognizes instrument labels and detects the delimiter from the first data row', () => {
+  for (const [header, data] of [
+    ['wave，intern', '602,0\n600,1\n601,.5'],
+    ['wave,intern', '602 0\n600 1\n601 .5'],
+    ['Wave number (cm -1) Count rate (a.u.)', '602\t0\n600\t1\n601\t.5'],
+    ['光谱数据', '602,0\n600,1\n601,.5'],
+  ]) {
+    const spectrum = parseSpectrum(`\n${header}\n${data}`);
+    assert.deepEqual([...spectrum.shifts], [600, 601, 602], header);
+    assert.deepEqual([...spectrum.intensities], [1, 0.5, 0], header);
+  }
+});
+
+test('only allows a text header on the first nonempty line', () => {
+  const data = '600,0\n601,.5\n602,0';
+  for (const invalidRow of ['600,', 'bad,1', '600e,1e', 'NaN,Infinity', '600,1e400']) {
+    assert.throws(() => parseSpectrum(`\n${invalidRow}\n${data}`), /第 2 行/, invalidRow);
+  }
+  assert.throws(() => parseSpectrum(`\nwave,intern\n波数,强度\n${data}`), /第 3 行/);
+});
+
 test('reports physical line numbers for duplicates, missing columns, extra columns and invalid values', () => {
   assert.throws(() => parseSpectrum('x,y\n602,1\n\n600,2\n602,3'), /第 5 行.*重复/);
   for (const invalidRow of ['601,', '601,2,3', '601,NaN', '601,1e400']) {

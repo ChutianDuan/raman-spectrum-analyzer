@@ -15,7 +15,7 @@ Analyze Raman spectra in your browser. Import CSV or TXT data, run airPLS baseli
 ## 使用工作台
 
 1. 页面自动分析内置的合成示例。拖放或选择 UTF-8 编码的 CSV、TXT 文件即可换成自己的光谱。
-2. 文件包含两列。第一列是 Raman shift（cm⁻¹），第二列是强度（Intensity）。整份文件使用逗号、制表符或空格分隔，可含一行表头。位移可以降序排列，至少需要 3 个不同的位移值。
+2. 文件包含两列。第一列是 Raman shift（cm⁻¹），第二列是强度（Intensity）。首行可直接写数据，也可使用 `wave`、`intern` 等列名。程序根据首条数据自动识别逗号、制表符或空格，后续数据行使用同一种分隔符。位移可以降序排列，至少需要 3 个不同的位移值。
 3. 调整参数后点击「开始分析」。默认执行 airPLS 去基线和 Savitzky–Golay 平滑，SG 窗口为 11 点、阶数为 3。窗口须为奇数且最多为采样点数，支持 3 至 101 点和 0 至 5 阶，阶数须小于窗口。短光谱可减小窗口与阶数，或关闭 SG。预处理会将不等间距数据线性插值到同点数的等距网格。
 4. 自动选峰阈值 0.08 表示峰突出度至少达到处理曲线强度范围的 8%。点击「手动标记」可在曲线上添加峰。点击标记或结果表中的峰位可选中后删除。
 5. 峰匹配显示 ±8 cm⁻¹ 内可能的振动归属和波数差。优先显示最近参考峰，可展开其他候选并查阅文献。右侧参考库支持按名称或波数查找。
@@ -23,7 +23,7 @@ Analyze Raman spectra in your browser. Import CSV or TXT data, run airPLS baseli
 
 例如，下面的 CSV 可用于检查导入。可关闭 SG 后对这条短光谱运行分析。
 
-    Raman shift,Intensity
+    wave,intern
     1001,0.15
     1002,0.81
     1003,0.26
