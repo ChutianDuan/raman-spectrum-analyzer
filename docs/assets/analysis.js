@@ -98,18 +98,19 @@ function solveBaseline(signal, weights, penalty) {
 
 function removeBaseline(signal) {
   if (signal.every(value => value === signal[0])) {
-    return { values: new Float64Array(signal.length), converged: true };
+    return { values: new Float64Array(signal.length), baseline: signal, converged: true };
   }
   const penalty = secondDifferencePenalty(signal.length, 1e6);
   const weights = new Float64Array(signal.length).fill(1);
   const signalNorm = signal.reduce((sum, value) => sum + Math.abs(value), 0);
+  let baseline;
   let residual;
 
   for (let iteration = 1; iteration <= 50; iteration += 1) {
-    const baseline = solveBaseline(signal, weights, penalty);
+    baseline = solveBaseline(signal, weights, penalty);
     residual = signal.map((value, index) => value - baseline[index]);
     const negativeNorm = residual.reduce((sum, value) => sum - Math.min(value, 0), 0);
-    if (negativeNorm <= 1e-3 * signalNorm) return { values: residual, converged: true };
+    if (negativeNorm <= 1e-3 * signalNorm) return { values: residual, baseline, converged: true };
 
     let maxWeight = 1;
     for (const [index, value] of residual.entries()) {
@@ -120,7 +121,7 @@ function removeBaseline(signal) {
     weights[0] = maxWeight;
     weights[weights.length - 1] = maxWeight;
   }
-  return { values: residual, converged: false };
+  return { values: residual, baseline, converged: false };
 }
 
 export function smoothSignal(signal, window, order) {
@@ -211,6 +212,8 @@ export function analyzeSpectrum(raw, settings) {
   const [low, high] = extent(spectrum.intensities);
   const magnitude = Math.max(Math.abs(low), Math.abs(high));
   let intensities = spectrum.intensities;
+  // An all-zero spectrum skips the fit and is its own baseline.
+  let baseline = settings.baseline ? spectrum : null;
   let baselineConverged = true;
 
   if (magnitude > 0 && (settings.baseline || settings.smooth)) {
@@ -218,16 +221,19 @@ export function analyzeSpectrum(raw, settings) {
     if (settings.baseline) {
       const corrected = removeBaseline(intensities);
       intensities = corrected.values;
+      baseline = { shifts: spectrum.shifts, intensities: corrected.baseline.map(value => value * magnitude) };
       baselineConverged = corrected.converged;
     }
     if (settings.smooth) intensities = smoothSignal(intensities, settings.window, settings.order);
     intensities = intensities.map(value => value * magnitude);
   }
   const [minimum, maximum] = extent(intensities);
-  if (!Number.isFinite(maximum - minimum)) throw new Error('处理后的强度超出数值范围，请检查输入光谱。');
+  if (!Number.isFinite(maximum - minimum) || (baseline && !baseline.intensities.every(Number.isFinite))) {
+    throw new Error('处理后的强度超出数值范围，请检查输入光谱。');
+  }
 
   const processed = { shifts: spectrum.shifts, intensities };
   const noiseFloor = settings.baseline ? magnitude * 1e-8 : 0;
   const peaks = settings.peakMode === 'automatic' ? findPeaks(processed, settings.threshold, noiseFloor) : [];
-  return { processed, peaks, baselineConverged, resampled: spectrum !== raw };
+  return { processed, baseline, peaks, baselineConverged, resampled: spectrum !== raw };
 }

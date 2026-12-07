@@ -13,8 +13,9 @@ const form = byId('settings-form');
 const fileInput = byId('spectrum-file');
 const dropZone = byId('drop-zone');
 const chartCanvas = byId('chart');
-const chart = new SpectrumChart(chartCanvas, byId('chart-legend'), byId('chart-tooltip'));
+const chart = new SpectrumChart(chartCanvas, byId('chart-tooltip'));
 const showRaw = byId('show-raw');
+const exportImage = byId('export-image');
 const modeSwitch = byId('mode-switch');
 const runButton = byId('run-analysis');
 const draft = { ...defaultSettings };
@@ -152,6 +153,7 @@ function syncControls() {
   numericFields.order.disabled = busy || !draft.smooth;
   numericFields.threshold.disabled = busy || draft.peakMode === 'manual';
   showRaw.disabled = !ready;
+  exportImage.disabled = !state.raw;
   byId('mark-peak').disabled = !ready;
   byId('select-peak').disabled = !ready;
   byId('delete-peak').disabled = state.selected === null;
@@ -257,7 +259,7 @@ function syncSelection() {
 }
 
 function drawSpectrum() {
-  chart.update(state.raw, state.result?.processed, state.peaks, state.selected, showRaw.checked, state.calibration);
+  chart.update(state.raw, state.result, state.peaks, state.selected, showRaw.checked, state.calibration);
 }
 
 function updateWorkspace() {
@@ -296,6 +298,7 @@ function loadSpectrum(raw, name, details, uploaded = false) {
   byId('file-meta').textContent = details + ' · ' + raw.shifts.length.toLocaleString('zh-CN') + ' 点';
   setMessage('file-error');
   setMessage('analysis-message');
+  setMessage('export-message');
   setTool(draft.peakMode === 'manual' ? 'mark' : 'select');
   updateWorkspace();
 }
@@ -467,6 +470,22 @@ byId('zoom-in').addEventListener('click', () => zoom(2 / 3));
 byId('zoom-out').addEventListener('click', () => zoom(1.5));
 byId('reset-view').addEventListener('click', () => chart.reset());
 showRaw.addEventListener('change', drawSpectrum);
+exportImage.addEventListener('click', async () => {
+  setMessage('export-message');
+  try {
+    const image = await chart.exportPng();
+    const url = URL.createObjectURL(image);
+    const link = element('a');
+    link.href = url;
+    link.download = 'raman-spectrum.png';
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch {
+    setMessage('export-message', '无法导出 PNG 图片，请重试。', true);
+  }
+});
 byId('reference-query').addEventListener('input', renderReferences);
 byId('open-calibration').addEventListener('click', () => {
   calibrationDialog.open(state.raw.shifts, state.peaks, state.selected, state.calibration);

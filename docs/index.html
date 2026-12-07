@@ -91,7 +91,6 @@
           </div>
           <div class="chart-frame" id="chart-frame">
             <canvas id="chart" role="img" aria-label="Raman 光谱图，横轴为波数，纵轴为强度。可通过下方工具栏和结果表操作。"></canvas>
-            <div class="chart-legend" id="chart-legend" aria-hidden="true"></div>
             <output class="chart-tooltip" id="chart-tooltip" aria-hidden="true" hidden></output>
           </div>
           <div class="chart-toolbar" aria-label="光谱图工具">
@@ -119,11 +118,17 @@
                 <svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#expand"/></svg>重置视图
               </button>
             </div>
-            <label class="switch-label raw-switch">
-              <input class="switch-input" id="show-raw" type="checkbox" role="switch" checked>
-              <span class="switch-track" aria-hidden="true"></span>显示原始光谱
-            </label>
+            <div class="chart-view-actions">
+              <label class="switch-label">
+                <input class="switch-input" id="show-raw" type="checkbox" role="switch" checked>
+                <span class="switch-track" aria-hidden="true"></span>显示原始光谱
+              </label>
+              <button type="button" class="secondary-button compact-button" id="export-image" disabled>
+                <svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#download"/></svg>导出 PNG
+              </button>
+            </div>
           </div>
+          <p class="message" id="export-message" role="alert" hidden></p>
         </section>
 
         <section class="panel results-panel" id="results" aria-labelledby="results-title">
@@ -227,6 +232,7 @@
 1003,0.26</pre>
     <h3>预处理和选峰</h3>
     <p>选好预处理步骤后点击「开始分析」。启用 SG 时，窗口为 3 至 101 点的奇数且最多等于采样点数，阶数为 0 至 5 且小于窗口。启用预处理时，不等间距的波数会线性插值到同点数的等距网格。</p>
+    <p>「显示原始光谱」同时控制原始曲线和已拟合的基线。点击「导出 PNG」保存当前视图中的曲线、图例和峰标记。</p>
     <p>自动选峰按相对峰突出度筛选。阈值 0.08 表示峰突出度至少达到处理曲线强度范围的 8%。手动标记会吸附到最近的采样点，也可用结果表选中后删除标记。</p>
     <h3>波数校正</h3>
     <p>选中或手动标记实测峰，在峰识别结果旁打开「波数校正」。逐个配对实测与已知参考波数，检查拟合后应用。一个点作整体平移，两个或更多点作线性拟合。需要比较时可恢复原始波数。</p>

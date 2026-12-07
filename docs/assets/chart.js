@@ -3,6 +3,8 @@ import { extent, nearestIndex } from './spectrum.js';
 
 const blue = '#095bff';
 const rawColor = '#bdccdf';
+const baselineColor = '#97c3b4';
+const legendStyle = { font: '12px system-ui, sans-serif', padding: 6, swatchWidth: 27, gap: 7, rowHeight: 20 };
 const shiftFormat = new Intl.NumberFormat('en-US', { useGrouping: false, maximumFractionDigits: 6 });
 const intensityFormat = new Intl.NumberFormat('en-US', { useGrouping: false, maximumSignificantDigits: 4 });
 
@@ -42,12 +44,13 @@ function formatTick(value, step) {
   return value.toFixed(digits);
 }
 
-function intensityAxis(main, overlay) {
-  let [low, high] = extent(main.intensities);
-  if (overlay) {
-    const [rawMin, rawMax] = extent(overlay.intensities);
-    low = Math.min(low, rawMin);
-    high = Math.max(high, rawMax);
+function intensityAxis(series) {
+  let low = Infinity;
+  let high = -Infinity;
+  for (const { spectrum } of series) {
+    const [minimum, maximum] = extent(spectrum.intensities);
+    low = Math.min(low, minimum);
+    high = Math.max(high, maximum);
   }
   if (low === high) {
     const padding = Math.max(1, Math.abs(high) * 0.05);
@@ -73,10 +76,16 @@ function intersects(first, second) {
     first.top + first.height + gap > second.top;
 }
 
+function strokeSeries(context, { color, lineWidth, dash = [] }) {
+  context.strokeStyle = color;
+  context.lineWidth = lineWidth;
+  context.setLineDash(dash);
+  context.stroke();
+}
+
 export class SpectrumChart {
-  constructor(canvas, legend, tooltip) {
+  constructor(canvas, tooltip) {
     this.canvas = canvas;
-    this.legend = legend;
     this.tooltip = tooltip;
     this.context = canvas.getContext('2d');
     this.peaks = [];
@@ -86,7 +95,7 @@ export class SpectrumChart {
     canvas.addEventListener('pointerleave', () => { tooltip.hidden = true; });
   }
 
-  update(raw, processed, peaks, selected, showRaw, calibration) {
+  update(raw, result, peaks, selected, showRaw, calibration) {
     if (raw !== this.raw) {
       this.fullRange = [raw.shifts[0], raw.shifts.at(-1)];
       this.view = this.fullRange.slice();
@@ -95,23 +104,29 @@ export class SpectrumChart {
     if (calibration !== this.calibration) this.tooltip.hidden = true;
     this.calibration = calibration;
     this.raw = raw;
+    const { processed, baseline } = result ?? {};
     this.main = processed ?? raw;
-    this.overlay = processed && showRaw ? raw : null;
     this.peaks = peaks;
     this.selected = selected;
 
-    this.legend.replaceChildren();
-    this.addLegend(processed ? '处理后光谱' : '原始光谱');
-    if (this.overlay) this.addLegend('原始光谱', 'raw');
+    this.series = [{ spectrum: this.main, label: processed ? 'Processed Spectrum' : 'Raw Spectrum', color: blue, lineWidth: 2.1 }];
+    if (processed && showRaw) {
+      this.series.push({ spectrum: raw, label: 'Raw Spectrum', color: rawColor, lineWidth: 1.4 });
+      if (baseline) {
+        this.series.push({ spectrum: baseline, label: 'Fitted Baseline', color: baselineColor, lineWidth: 1.5, dash: [5, 4] });
+      }
+    }
     this.draw();
   }
 
-  addLegend(label, style) {
-    const item = document.createElement('span');
-    item.className = 'legend-entry';
-    if (style) item.classList.add(style);
-    item.textContent = label;
-    this.legend.append(item);
+  exportPng() {
+    this.draw();
+    return new Promise((resolve, reject) => {
+      this.canvas.toBlob(blob => {
+        if (blob) resolve(blob);
+        else reject(new Error('无法生成 PNG 图片。'));
+      }, 'image/png');
+    });
   }
 
   zoom(factor, focus) {
@@ -162,24 +177,29 @@ export class SpectrumChart {
     const axisLow = correctedShift(xLow, this.calibration);
     const axisHigh = correctedShift(xHigh, this.calibration);
     const xAxis = { low: axisLow, high: axisHigh, step: tickStep(axisHigh - axisLow, width / 93) };
-    const yAxis = intensityAxis(this.main, this.overlay);
+    const yAxis = intensityAxis(this.series);
     const [xStart, xEnd] = [62, width - 10];
     const [yStart, yEnd] = [16, height - 62];
     this.plot = { xStart, xEnd, yStart, yEnd, xLow, xHigh };
     const toX = shift => xStart + (shift - xLow) / (xHigh - xLow) * (xEnd - xStart);
     const toY = intensity => yEnd - (intensity - yAxis.low) / (yAxis.high - yAxis.low) * (yEnd - yStart);
     const context = this.context;
-    context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
-    context.clearRect(0, 0, width, height);
+    context.resetTransform();
+    context.fillStyle = '#fff';
+    context.fillRect(0, 0, targetWidth, targetHeight);
+    context.scale(pixelRatio, pixelRatio);
 
     this.drawAxes(xAxis, yAxis, toY);
     context.save();
     context.beginPath();
     context.rect(xStart, yStart, xEnd - xStart, yEnd - yStart);
     context.clip();
-    if (this.overlay) this.drawCurve(this.overlay, toX, toY, rawColor, 1.4);
-    this.drawCurve(this.main, toX, toY, blue, 2.1);
-    this.drawPeaks(toX, toY);
+    const [main, ...overlays] = this.series;
+    for (const series of overlays) this.drawCurve(series, toX, toY);
+    this.drawCurve(main, toX, toY);
+    const legend = this.legendBounds();
+    this.drawPeaks(toX, toY, legend);
+    this.drawLegend(legend);
     context.restore();
 
     context.strokeStyle = '#252c3c';
@@ -240,24 +260,57 @@ export class SpectrumChart {
     context.restore();
   }
 
-  drawCurve(spectrum, toX, toY, color, lineWidth) {
-    const { shifts, intensities } = spectrum;
+  drawCurve(series, toX, toY) {
+    const { shifts, intensities } = series.spectrum;
     const { xLow, xHigh } = this.plot;
     const start = Math.max(0, nearestIndex(shifts, xLow) - 1);
     const end = Math.min(shifts.length - 1, nearestIndex(shifts, xHigh) + 1);
     const context = this.context;
-    context.strokeStyle = color;
-    context.lineWidth = lineWidth;
     context.lineJoin = 'round';
     context.beginPath();
     context.moveTo(toX(shifts[start]), toY(intensities[start]));
     for (let index = start + 1; index <= end; index += 1) {
       context.lineTo(toX(shifts[index]), toY(intensities[index]));
     }
-    context.stroke();
+    strokeSeries(context, series);
   }
 
-  drawPeaks(toX, toY) {
+  legendBounds() {
+    const { context, plot: { xEnd, yStart } } = this;
+    const { font, padding, swatchWidth, gap, rowHeight } = legendStyle;
+    context.font = font;
+    const textWidth = Math.ceil(Math.max(...this.series.map(({ label }) => context.measureText(label).width)));
+    const width = 2 * padding + swatchWidth + gap + textWidth;
+    return { left: xEnd - width - 6, top: yStart + 5, width, height: 2 * padding + this.series.length * rowHeight };
+  }
+
+  drawLegend({ left, top, width, height }) {
+    const { font, padding, swatchWidth, gap, rowHeight } = legendStyle;
+    const context = this.context;
+    context.fillStyle = 'rgb(255 255 255 / 94%)';
+    context.strokeStyle = '#c9d4e2';
+    context.lineWidth = 1;
+    context.beginPath();
+    context.roundRect(left, top, width, height, 4);
+    context.fill();
+    context.stroke();
+
+    context.font = font;
+    context.textAlign = 'left';
+    context.textBaseline = 'middle';
+    context.fillStyle = '#263653';
+    const x = left + padding;
+    for (const [index, series] of this.series.entries()) {
+      const y = top + padding + (index + 0.5) * rowHeight;
+      context.beginPath();
+      context.moveTo(x, y);
+      context.lineTo(x + swatchWidth, y);
+      strokeSeries(context, series);
+      context.fillText(series.label, x + swatchWidth + gap, y);
+    }
+  }
+
+  drawPeaks(toX, toY, legend) {
     const { xStart, xEnd, xLow, xHigh, yStart, yEnd } = this.plot;
     const context = this.context;
     const visiblePeaks = this.peaks.filter(peak => peak.shift >= xLow && peak.shift <= xHigh);
@@ -287,12 +340,7 @@ export class SpectrumChart {
       context.stroke();
     }
 
-    const occupied = [{
-      left: this.legend.offsetLeft,
-      top: this.legend.offsetTop,
-      width: this.legend.offsetWidth,
-      height: this.legend.offsetHeight,
-    }];
+    const occupied = [legend];
     const pinPositions = visiblePeaks.map(peak => toX(peak.shift));
     const withPriority = selected ? [selected, ...visiblePeaks.filter(peak => peak !== selected)] : visiblePeaks;
     context.font = '650 13px system-ui, sans-serif';

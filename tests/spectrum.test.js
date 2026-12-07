@@ -66,6 +66,28 @@ test('detects the three example peaks after airPLS and SG with reference matches
   assert.ok(result.processed.intensities[0] < original[0] - 0.04);
 });
 
+test('returns the fitted baseline on the resampled grid in original intensity units', () => {
+  const raw = parseSpectrum('600,100\n601,101\n604,120\n606,106\n608,108');
+  const settings = { ...defaultSettings, peakMode: 'manual', smooth: false, window: 5, order: 1 };
+  const result = analyzeSpectrum(raw, settings);
+  const smoothed = analyzeSpectrum(raw, { ...settings, smooth: true });
+  assert.deepEqual([...result.baseline.shifts], [600, 602, 604, 606, 608]);
+  assert.deepEqual(smoothed.baseline, result.baseline);
+  const resampled = [100, 101 + (120 - 101) / 3, 120, 106, 108];
+  result.baseline.intensities.forEach((value, index) => {
+    assert.ok(Math.abs(value + result.processed.intensities[index] - resampled[index]) < 1e-9);
+  });
+});
+
+test('returns the constant baseline even when the spectrum is all zero', () => {
+  for (const intensity of [0, -2]) {
+    const raw = parseSpectrum(`600,${intensity}\n601,${intensity}\n602,${intensity}`);
+    const result = analyzeSpectrum(raw, { ...defaultSettings, smooth: false });
+    assert.deepEqual(result.baseline, raw);
+    assert.deepEqual([...result.processed.intensities], [0, 0, 0]);
+  }
+});
+
 test('analyzes irregular sampling on an equal grid and supports manual mode', () => {
   const raw = parseSpectrum('600,0\n601,2\n604,8\n606,12\n608,16');
   const result = analyzeSpectrum(raw, { ...defaultSettings, peakMode: 'manual', baseline: false, window: 5, order: 1 });
@@ -73,6 +95,7 @@ test('analyzes irregular sampling on an equal grid and supports manual mode', ()
   result.processed.intensities.forEach((value, index) => assert.ok(Math.abs(value - 4 * index) < 1e-10));
   assert.deepEqual(result.peaks, []);
   assert.equal(result.resampled, true);
+  assert.equal(result.baseline, null);
 });
 
 test('reports no peaks in constant and baseline-only spectra', () => {
