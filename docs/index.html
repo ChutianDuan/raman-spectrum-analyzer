@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="在线拉曼光谱分析工具。支持 Raman CSV/TXT 导入、airPLS 去基线、Savitzky–Golay 平滑、自动与手动选峰、波数校正和参考峰匹配。">
+  <title>Raman Spectrum Analyzer · 在线拉曼光谱分析</title>
+  <link rel="canonical" href="https://chutianduan.github.io/raman-spectrum-analyzer/">
+  <link rel="icon" type="image/svg+xml" href="./assets/mark.svg">
+  <link rel="stylesheet" href="./assets/styles.css">
+  <script type="module" src="./assets/app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="header-art" aria-hidden="true"></div>
+    <img class="brand-mark" src="./assets/mark.svg" alt="">
+    <h1>Raman 光谱分析平台</h1>
+    <p class="header-caption">上传光谱<span>·</span>预处理<span>·</span>选峰识别<span>·</span>文献关联</p>
+    <button class="top-help" type="button" data-guide>
+      <svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#book"/></svg>
+      使用指南
+    </button>
+  </header>
+
+  <div class="workspace">
+    <nav class="sidebar" aria-label="工作台导航">
+      <a href="#upload"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#upload"/></svg>上传光谱</a>
+      <a href="#spectrum" aria-current="location"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#wave"/></svg>光谱分析</a>
+      <a href="./references.html" target="_blank" rel="noopener" title="在新标签页打开文献说明">
+        <svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#book"/></svg>文献说明
+      </a>
+    </nav>
+
+    <main class="workbench" aria-label="光谱分析工作台">
+      <div class="workspace-column left-column">
+        <section class="panel upload-panel" id="upload" aria-labelledby="upload-title">
+          <h2 id="upload-title"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#upload"/></svg>上传光谱</h2>
+          <input id="spectrum-file" type="file" accept=".csv,.txt,text/csv,text/plain" aria-label="选择光谱文件" aria-describedby="upload-format" hidden>
+          <button class="drop-zone" id="drop-zone" type="button" aria-describedby="upload-format">
+            <svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#upload"/></svg>
+            <span class="drop-action">拖拽文件到此处</span>
+            <span class="drop-formats">选择 .csv 或 .txt</span>
+          </button>
+          <div class="upload-format" id="upload-format">
+            <p>第一列 <strong>Raman shift（cm⁻¹）</strong></p>
+            <p>第二列 <strong>强度（Intensity）</strong></p>
+            <p class="upload-encoding">UTF-8 编码，可含一行表头。</p>
+          </div>
+          <div class="file-summary" id="file-summary">
+            <svg class="icon file-icon" aria-hidden="true"><use href="./assets/icons.svg#file"/></svg>
+            <div class="file-details">
+              <span id="file-name" class="file-name"></span>
+              <span id="file-meta" class="file-meta"></span>
+            </div>
+            <svg class="icon file-ok" aria-label="已载入" role="img"><use href="./assets/icons.svg#check"/></svg>
+          </div>
+          <p class="message error-text" id="file-error" role="alert" hidden></p>
+        </section>
+
+        <section class="panel flow-panel" aria-labelledby="flow-title">
+          <h2 id="flow-title"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#layers"/></svg>分析流程</h2>
+          <ol class="flow-list">
+            <li><a href="#upload"><span class="step-number">1</span><span><strong>上传 Raman 光谱</strong><small>支持 .csv 和 .txt</small></span></a></li>
+            <li><a href="#analysis"><span class="step-number">2</span><span><strong>预处理</strong><small>去基线、SG 去噪</small></span></a></li>
+            <li><a href="#spectrum"><span class="step-number">3</span><span><strong>选峰识别</strong><small>自动或手动选峰</small></span></a></li>
+            <li><a href="#results"><span class="step-number">4</span><span><strong>峰匹配与文献关联</strong><small>振动归属与参考文献</small></span></a></li>
+          </ol>
+          <section class="usage-stats" id="usage-stats" aria-labelledby="usage-title" hidden>
+            <h3 id="usage-title">使用统计</h3>
+            <dl aria-live="polite">
+              <div><dt>访客</dt><dd id="usage-visitors">—</dd></div>
+              <div><dt>使用者</dt><dd id="usage-users">—</dd></div>
+              <div><dt>分析次数</dt><dd id="usage-analyses">—</dd></div>
+            </dl>
+            <p>人数按浏览器估算</p>
+            <p class="error-text" id="usage-error" role="status" hidden>部分统计暂不可用</p>
+          </section>
+          <aside class="tips">
+            <h3><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#info"/></svg>使用提示</h3>
+            <p>导入和分析在当前浏览器中完成。可先载入示例，试用去基线、选峰和波数校正。</p>
+            <button class="text-button" type="button" id="load-sample">载入示例光谱</button>
+          </aside>
+        </section>
+      </div>
+
+      <div class="workspace-column center-column">
+        <section class="panel chart-panel" id="spectrum" aria-labelledby="chart-title">
+          <div class="panel-heading">
+            <h2 id="chart-title"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#wave"/></svg>Raman 光谱图</h2>
+            <div class="chart-status" id="chart-status" role="status" aria-live="polite"></div>
+          </div>
+          <div class="chart-frame" id="chart-frame">
+            <canvas id="chart" role="img" aria-label="Raman 光谱图，横轴为波数，纵轴为强度。可通过下方工具栏和结果表操作。"></canvas>
+            <div class="chart-legend" id="chart-legend" aria-hidden="true"></div>
+            <output class="chart-tooltip" id="chart-tooltip" aria-hidden="true" hidden></output>
+          </div>
+          <div class="chart-toolbar" aria-label="光谱图工具">
+            <div class="tool-group">
+              <button type="button" class="tool-button" id="select-peak" aria-pressed="true">
+                <svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#pointer"/></svg>选择峰
+              </button>
+            </div>
+            <div class="tool-group">
+              <button type="button" class="tool-button" id="mark-peak" aria-pressed="false">
+                <svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#crosshair"/></svg>手动标记
+              </button>
+              <button type="button" class="tool-button" id="delete-peak" disabled>
+                <svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#trash"/></svg>删除标记
+              </button>
+            </div>
+            <div class="tool-group zoom-tools">
+              <button type="button" class="tool-button" id="zoom-in">
+                <svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#zoom-in"/></svg>放大
+              </button>
+              <button type="button" class="tool-button" id="zoom-out">
+                <svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#zoom-out"/></svg>缩小
+              </button>
+              <button type="button" class="tool-button" id="reset-view">
+                <svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#expand"/></svg>重置视图
+              </button>
+            </div>
+            <label class="switch-label raw-switch">
+              <input class="switch-input" id="show-raw" type="checkbox" role="switch" checked>
+              <span class="switch-track" aria-hidden="true"></span>显示原始光谱
+            </label>
+          </div>
+        </section>
+
+        <section class="panel results-panel" id="results" aria-labelledby="results-title">
+          <div class="panel-heading">
+            <h2 id="results-title"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#table"/></svg>峰识别结果</h2>
+            <div class="calibration-controls">
+              <span class="status-badge status-good" id="calibration-status" role="status" hidden></span>
+              <button class="secondary-button compact-button" id="open-calibration" type="button" aria-haspopup="dialog" disabled>
+                <svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#crosshair"/></svg>波数校正
+              </button>
+            </div>
+          </div>
+          <div class="table-space">
+            <table class="peaks-table" aria-labelledby="results-title">
+              <colgroup><col class="col-shift"><col class="col-value"><col class="col-assignment"><col class="col-distance"><col></colgroup>
+              <thead><tr>
+                <th scope="col">峰位 (cm⁻¹)</th>
+                <th scope="col">峰强</th>
+                <th scope="col">可能物质 / 振动归属</th>
+                <th scope="col">波数差</th>
+                <th scope="col">参考文献</th>
+              </tr></thead>
+              <tbody id="peaks-body"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <div class="workspace-column right-column">
+        <section class="panel analysis-panel" id="analysis" aria-labelledby="analysis-title">
+          <h2 id="analysis-title"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#settings"/></svg>预处理与分析</h2>
+          <form id="settings-form" novalidate>
+            <div class="analysis-grid">
+              <div class="analysis-options" aria-label="分析选项">
+                <button class="option-button preprocess" type="button" data-option="baseline" aria-pressed="true">
+                  <svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#wave"/></svg>airPLS 去基线
+                  <svg class="icon option-check" aria-hidden="true"><use href="./assets/icons.svg#check"/></svg>
+                </button>
+                <button class="option-button preprocess" type="button" data-option="smooth" aria-pressed="true">
+                  <svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#sliders"/></svg>SG 去噪
+                  <svg class="icon option-check" aria-hidden="true"><use href="./assets/icons.svg#check"/></svg>
+                </button>
+                <button class="option-button peak-mode" type="button" data-mode="automatic" aria-pressed="true">
+                  <svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#wave"/></svg>自动选峰
+                </button>
+                <button class="option-button peak-mode" type="button" data-mode="manual" aria-pressed="false">
+                  <svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#hand"/></svg>手动选峰
+                </button>
+                <button class="option-button match-option" type="button" data-option="match" aria-pressed="true">
+                  <svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#database"/></svg>峰匹配识别
+                  <svg class="icon option-check" aria-hidden="true"><use href="./assets/icons.svg#check"/></svg>
+                </button>
+              </div>
+              <div class="analysis-parameters">
+                <label class="parameter-row" for="sg-window"><span>SG 窗口</span><input id="sg-window" type="number" value="11" min="3" max="101" step="2"></label>
+                <label class="parameter-row" for="sg-order"><span>多项式阶数</span><input id="sg-order" type="number" value="3" min="0" max="5" step="1"></label>
+                <label class="parameter-row" for="peak-threshold"><span>峰阈值</span><input id="peak-threshold" type="number" value="0.08" min="0" max="1" step="0.01"></label>
+                <div class="mode-row"><span>模式</span>
+                  <label class="switch-label mode-switch">
+                    <input class="switch-input" id="mode-switch" type="checkbox" role="switch" aria-label="自动选峰模式" checked>
+                    <span class="switch-track" aria-hidden="true"></span><span>自动 <span class="mode-divider">/</span> 手动</span>
+                  </label>
+                </div>
+              </div>
+            </div>
+            <p class="message" id="analysis-message" role="status" aria-live="polite" hidden></p>
+            <div class="analysis-actions">
+              <button class="primary-button" id="run-analysis" type="submit">
+                <svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#play"/></svg>
+                <span id="run-label">开始分析</span>
+              </button>
+              <button class="secondary-button" id="reset-settings" type="button">
+                <svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#reset"/></svg>重置参数
+              </button>
+            </div>
+          </form>
+        </section>
+
+        <section class="panel references-panel" id="references" aria-labelledby="references-title">
+          <h2 id="references-title"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#book"/></svg>文献与物质说明</h2>
+          <div class="reference-tools">
+            <input type="search" id="reference-query" placeholder="搜索物质、振动或波数" aria-label="搜索参考峰" aria-controls="reference-list">
+            <span id="reference-count" role="status" aria-live="polite"></span>
+          </div>
+          <div class="reference-list" id="reference-list" role="region" aria-label="参考峰列表" tabindex="0"></div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <dialog class="guide-dialog" id="guide-dialog" aria-labelledby="guide-title">
+    <div class="guide-heading">
+      <h2 id="guide-title"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#book"/></svg>使用指南</h2>
+      <form method="dialog"><button type="submit" class="secondary-button">关闭</button></form>
+    </div>
+    <h3>导入文件</h3>
+    <p>第一列是 Raman shift（cm⁻¹），第二列是强度（Intensity）。使用 UTF-8 编码，整份文件用逗号、制表符或空格分隔。可含一行表头，至少填写 3 个不同波数。</p>
+    <pre>Raman shift,Intensity
+1001,0.15
+1002,0.81
+1003,0.26</pre>
+    <h3>预处理和选峰</h3>
+    <p>选好预处理步骤后点击「开始分析」。启用 SG 时，窗口为 3 至 101 点的奇数且最多等于采样点数，阶数为 0 至 5 且小于窗口。启用预处理时，不等间距的波数会线性插值到同点数的等距网格。</p>
+    <p>自动选峰按相对峰突出度筛选。阈值 0.08 表示峰突出度至少达到处理曲线强度范围的 8%。手动标记会吸附到最近的采样点，也可用结果表选中后删除标记。</p>
+    <h3>波数校正</h3>
+    <p>选中或手动标记实测峰，在峰识别结果旁打开「波数校正」。逐个配对实测与已知参考波数，检查拟合后应用。一个点作整体平移，两个或更多点作线性拟合。需要比较时可恢复原始波数。</p>
+    <h3>查看归属与文献</h3>
+    <p>峰匹配展示 ±8 cm⁻¹ 内的可能归属，优先显示波数最接近的参考峰。展开其他候选或查看文献，可比较每种归属的实验背景。</p>
+    <h3>使用统计</h3>
+    <p>访客与使用者按浏览器估算。分析次数统计成功处理的导入光谱。<a href="https://v2.jasoncameron.dev/abacus/" target="_blank" rel="noopener noreferrer">Abacus</a> 汇总计数，光谱文件和分析数据均在本地浏览器处理。</p>
+  </dialog>
+
+  <dialog class="guide-dialog calibration-dialog" id="calibration-dialog" aria-labelledby="calibration-title">
+    <div class="guide-heading">
+      <h2 id="calibration-title"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#crosshair"/></svg>波数校正</h2>
+      <form method="dialog"><button type="submit" class="secondary-button compact-button">关闭</button></form>
+    </div>
+    <p>把实测峰与已确认的参考峰配对。一个点校正整体偏移，两个或更多点拟合线性关系。选择多个点时，尽量覆盖关注的波数范围。</p>
+    <form class="calibration-form" id="calibration-form" novalidate>
+      <div class="calibration-fields">
+        <div class="calibration-field">
+          <label for="measured-shift">实测波数（cm⁻¹）</label>
+          <input type="number" id="measured-shift" step="any" placeholder="使用原始波数">
+          <label for="marked-peak">已标记峰</label>
+          <select id="marked-peak"></select>
+        </div>
+        <div class="calibration-field">
+          <label for="reference-shift">参考波数（cm⁻¹）</label>
+          <input type="number" id="reference-shift" step="any" placeholder="输入已知值">
+          <label for="library-peak">参考峰库</label>
+          <select id="library-peak"></select>
+        </div>
+      </div>
+      <button class="secondary-button compact-button" type="submit">添加校正点</button>
+      <p class="message error-text" id="calibration-error" role="alert" hidden></p>
+    </form>
+    <div class="calibration-table-space">
+      <table class="calibration-table" aria-label="校正点（cm⁻¹）">
+        <thead><tr><th scope="col">实测</th><th scope="col">参考</th><th scope="col">校正后</th><th scope="col">残差</th><th scope="col">操作</th></tr></thead>
+        <tbody id="calibration-points"></tbody>
+      </table>
+    </div>
+    <p class="calibration-fit" id="calibration-fit" role="status" aria-live="polite" hidden></p>
+    <div class="calibration-actions">
+      <button class="secondary-button" id="restore-calibration" type="button">恢复原始波数</button>
+      <button class="primary-button" id="apply-calibration" type="button">应用校正</button>
+    </div>
+  </dialog>
+</body>
+</html>

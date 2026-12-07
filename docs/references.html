@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Raman 光谱分析平台参考峰的文献来源、峰位与振动归属。">
+  <title>Raman 参考峰与文献 · Raman Spectrum Analyzer</title>
+  <link rel="canonical" href="https://chutianduan.github.io/raman-spectrum-analyzer/references.html">
+  <link rel="icon" type="image/svg+xml" href="./assets/mark.svg">
+  <link rel="stylesheet" href="./assets/styles.css">
+  <script type="module" src="./assets/literature-page.js"></script>
+</head>
+<body class="literature-page">
+  <header class="topbar">
+    <div class="header-art" aria-hidden="true"></div>
+    <img class="brand-mark" src="./assets/mark.svg" alt="">
+    <h1>Raman 参考文献</h1>
+    <a class="top-help literature-workbench" href="./">
+      <svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#wave"/></svg>光谱分析
+    </a>
+  </header>
+  <main class="literature-content">
+    <p class="literature-total" id="literature-total"></p>
+    <div class="literature-sources" id="literature-sources"></div>
+  </main>
+  <template id="literature-source-template">
+    <article class="panel literature-source">
+      <h2 data-title lang="en"></h2>
+      <div class="literature-source-meta">
+        <span data-citation></span>
+        <a class="citation-link" data-link target="_blank" rel="noopener noreferrer">
+          <span data-link-label></span><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#external"/></svg>
+        </a>
+      </div>
+      <p class="literature-note" data-note hidden></p>
+      <div class="table-space">
+        <table class="literature-peaks">
+          <thead><tr>
+            <th scope="col">Raman 峰位 (cm⁻¹)</th>
+            <th scope="col">参考物质 / 振动归属</th>
+            <th scope="col" data-notes-column>说明</th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </article>
+  </template>
+</body>
+</html>
